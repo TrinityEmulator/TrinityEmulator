@@ -482,6 +482,11 @@ static bool patch_reloc(tcg_insn_unit *code_ptr, int type,
         if (short_jmp) {
             return reloc_sbimm12(code_ptr, (tcg_insn_unit *)value);
         } else {
+            diff = value - (uintptr_t)(code_ptr + 1);
+            if (diff != sextreg(diff, 1, 20) << 1) {
+                return false;
+            }
+
             /* Invert the condition */
             insn = insn ^ (1 << 12);
             /* Clear the offset */
@@ -493,11 +498,8 @@ static bool patch_reloc(tcg_insn_unit *code_ptr, int type,
             code_ptr[0] = insn;
 
             /* Overwrite the NOP with jal x0,value */
-            diff = value - (uintptr_t)(code_ptr + 1);
-            insn = encode_uj(OPC_JAL, TCG_REG_ZERO, diff);
-            code_ptr[1] = insn;
-
-            return true;
+            code_ptr[1] = OPC_JAL;
+            return reloc_jimm20(code_ptr + 1, (tcg_insn_unit *)value);
         }
         break;
     case R_RISCV_JAL:
